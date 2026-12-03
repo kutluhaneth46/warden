@@ -167,7 +167,12 @@ export function OwnerConsole() {
             placeholder="0x…"
             value={pk}
             onChange={(e) => setPk(e.target.value)}
-            autoComplete="off"
+            autoComplete="new-password"
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
+            data-1p-ignore="true"
+            data-lpignore="true"
           />
           <div className="row" style={{ marginTop: 12 }}>
             <button

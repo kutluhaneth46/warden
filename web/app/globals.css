@@ -161,3 +161,6 @@ table.t td { padding: 12px 8px; border-bottom: 1px solid var(--line); vertical-a
 
 .chart { width: 100%; height: 180px; display: block; }
 .code { background: rgba(2, 8, 24, 0.7); border: 1px solid var(--line); border-radius: 14px; padding: 14px; overflow-x: auto; font-size: 13px; }
+
+/* Keep the owner key masked in every browser, with no reveal control. */
+input[type="password"] { -webkit-text-security: disc; }
