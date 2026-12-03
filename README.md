@@ -25,15 +25,31 @@ Most agent setups put the money and the decision in the same key. If the agent i
 
 ## How the agent decides
 
-The strategy is a smart recurring buy:
+The agent uses a smart recurring buy strategy. It is deterministic, so the same inputs always give the same decision, and every step is written into the HCS record in plain language.
 
-- Price more than 0.40% below the 24 hour average: BUY WUSD with HBAR. The deeper the dip, the larger the buy, up to three times the base size.
-- Price more than 0.60% above the average: SELL part of the WUSD the vault holds.
-- Inside the bands: HOLD.
-- High hourly volatility halves the trade size.
-- Before sending, the agent trims the size to the per trade cap and the remaining daily budget it reads from the vault.
+**1. Read the market.** The agent collects three live inputs:
 
-The decision is deterministic and explained in plain language, so every HCS record says exactly why the agent acted.
+- the Hedera network HBAR/USD exchange rate from the mirror node,
+- the Coinbase HBAR/USD spot price,
+- the last 24 hourly HBAR/USD candles from Coinbase.
+
+It uses the spot price as the current price and the average of the hourly closes as the reference price. It measures hourly volatility as the standard deviation of hourly log returns.
+
+**2. Compare the price with its 24 hour average.**
+
+| Market condition | Decision | Size |
+|---|---|---|
+| Price more than 0.40% below the average | BUY WUSD with HBAR | Base size of 2 HBAR, scaled up as the dip gets deeper, up to three times |
+| Price more than 0.60% above the average | SELL part of the WUSD the vault holds | Up to half of the WUSD the vault holds, scaled up as the rally gets stronger |
+| Inside the bands | HOLD | Nothing is sent |
+
+**3. Adjust for risk.** If hourly volatility is above 1.20%, the agent halves the trade size.
+
+**4. Respect the mandate before sending.** The agent reads the vault and trims the size to the per trade cap, the remaining daily budget and, for buys, the vault balance. It writes down every trim in its reasoning.
+
+**5. Ask the vault and record the outcome.** The agent sends `requestTrade`. The vault applies the same rules again on chain and returns one of three outcomes: executed, waiting for owner approval, or rejected with a reason. The agent then writes one JSON record to the HCS topic with the inputs, the decision, the reasoning and the vault outcome.
+
+The agent console also has three demo buttons that send a chosen request so judges can see each outcome on demand: a small buy the vault executes, a buy above the per trade cap that the vault blocks, and a buy above the approval threshold that waits for the owner. In those records the reasoning says what my strategy decided on its own and what the demo asked for.
 
 ## The mandate
 
@@ -49,20 +65,35 @@ The decision is deterministic and explained in plain language, so every HCS reco
 
 ## Architecture
 
+```mermaid
+flowchart LR
+  subgraph Owner["Owner, in the browser"]
+    O1["Sign an EIP 712 owner action:<br/>update mandate, pause, approve or reject"]
+  end
+  subgraph Server["Warden server"]
+    R["Relay route<br/>pays gas only"]
+    A["Agent<br/>live prices and smart DCA decision"]
+  end
+  subgraph Hedera["Hedera testnet"]
+    OA["OwnerActions<br/>verifies the owner signature"]
+    V["WardenVault<br/>holds funds and enforces the mandate"]
+    X["WardenExchange<br/>HBAR and WUSD pool"]
+    T["HCS audit topic<br/>ordered, timestamped records"]
+  end
+  O1 -->|"signed action"| R
+  R -->|"submit signed action"| OA
+  OA -->|"owner calls"| V
+  A -->|"requestTrade"| V
+  V -->|"swap if allowed"| X
+  A -->|"decision record via Hedera Agent Kit"| T
+  R -->|"owner action record via Hedera Agent Kit"| T
 ```
- Owner (browser)                 Agent (server)                  Hedera testnet
- ┌──────────────────┐            ┌────────────────────┐          ┌──────────────────────────┐
- │ Sign EIP 712     │            │ Live prices:       │          │ WardenVault              │
- │ owner action     │            │  Hedera rate       │  request │  mandate checks          │
- └────────┬─────────┘            │  Coinbase spot     │ ───────► │  proposals for owner     │
-          │                      │  24h candles       │          │  swap on WardenExchange  │
-          ▼                      │ Smart DCA decision │          ├──────────────────────────┤
- ┌──────────────────┐            └─────────┬──────────┘          │ WardenExchange (HBAR/WUSD)│
- │ Relay pays gas   │ ─────────────────────┼───────────────────► ├──────────────────────────┤
- │ OwnerActions     │                      │ audit record        │ HCS audit topic          │
- │ checks signature │                      └───────────────────► │ via Hedera Agent Kit     │
- └──────────────────┘                                            └──────────────────────────┘
-```
+
+1. **The owner signs in the browser.** The owner key stays in the browser tab. The owner signs an EIP 712 action to change the mandate, pause the agent, or approve or reject a large trade.
+2. **The relay forwards the signature.** The relay route pays the network fee and submits the signed action to `OwnerActions`. The relay cannot forge or change an action, because the contract recovers the signer and checks that it is the vault owner.
+3. **The agent decides and asks.** The agent reads live HBAR prices, makes a smart DCA decision and calls `requestTrade` on the vault. It has no other power over the funds.
+4. **The vault rules.** The vault checks the mandate. It executes the trade on `WardenExchange`, holds it as a proposal for the owner, or blocks it and records the reason.
+5. **HCS keeps the record.** Every agent decision and every owner action is written to the HCS audit topic through the Hedera Agent Kit, so anyone can replay what happened and why.
 
 - `contracts/src/WardenVault.sol`: holds funds, stores the mandate, executes or blocks trades, manages proposals.
 - `contracts/src/OwnerActions.sol`: verifies EIP 712 owner signatures with nonce and deadline, then calls the vault as its owner delegate.
