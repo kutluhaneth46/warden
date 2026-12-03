@@ -95,7 +95,8 @@ export function AuditTrail() {
         <h1 className="display">Every decision, in order, on Hedera Consensus Service</h1>
         <p className="lead">
           After each cycle the agent writes one JSON record to its HCS topic: the prices it saw, the mandate it read,
-          what it decided, why, and what the vault did. The network orders and timestamps every message, so the history
+          what it decided, why, and what the vault did. Every signed owner action, such as approving a large trade,
+          changing the mandate or pausing the agent, is recorded on the same topic. The network orders and timestamps every message, so the history
           cannot be edited or reordered afterwards.
         </p>
         {topic && (
