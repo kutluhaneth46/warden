@@ -80,21 +80,36 @@ export async function readAuditTopic(topicId: string, limit = 100): Promise<(Aud
   if (!res.ok) return [];
   const j = (await res.json()) as { messages: MirrorTopicMessage[] };
   // HCS splits messages over 1024 bytes into chunks. Reassemble chunks that share an initial transaction id.
-  const groups = new Map<string, { parts: { n: number; bytes: Buffer }[]; sequence: number; ts: string }>();
+  const groups = new Map<string, { parts: { n: number; bytes: Buffer }[]; sequence: number; ts: string; payer: string }>();
   for (const m of j.messages ?? []) {
     const ci = m.chunk_info;
     const key = ci ? `${ci.initial_transaction_id.account_id}@${ci.initial_transaction_id.transaction_valid_start}` : `seq-${m.sequence_number}`;
-    const g = groups.get(key) ?? { parts: [], sequence: m.sequence_number, ts: m.consensus_timestamp };
+    const g = groups.get(key) ?? { parts: [], sequence: m.sequence_number, ts: m.consensus_timestamp, payer: m.payer_account_id };
     g.parts.push({ n: ci?.number ?? 1, bytes: Buffer.from(m.message, "base64") });
     g.sequence = Math.min(g.sequence, m.sequence_number);
     groups.set(key, g);
   }
-  const out: (AuditRecord & { sequence: number; consensusTimestamp: string })[] = [];
+  // Resolve the HCS submit transaction for each record so the dashboard can link it on HashScan.
+  const txIds = await Promise.all(
+    [...groups.values()].map(async (g) => {
+      try {
+        const r = await fetch(`https://testnet.mirrornode.hedera.com/api/v1/transactions?timestamp=${g.ts}`);
+        if (!r.ok) return null;
+        const j = (await r.json()) as { transactions: { transaction_id: string; name: string }[] };
+        return j.transactions.find((t) => t.name === "CONSENSUSSUBMITMESSAGE")?.transaction_id ?? null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  const out: (AuditRecord & { sequence: number; consensusTimestamp: string; hcsTransactionId: string | null })[] = [];
+  let i = 0;
   for (const g of groups.values()) {
+    const hcsTransactionId = txIds[i++];
     try {
       const text = Buffer.concat(g.parts.sort((a, b) => a.n - b.n).map((p) => p.bytes)).toString("utf8");
       const rec = JSON.parse(text) as AuditRecord;
-      out.push({ ...rec, sequence: g.sequence, consensusTimestamp: g.ts });
+      out.push({ ...rec, sequence: g.sequence, consensusTimestamp: g.ts, hcsTransactionId });
     } catch {
       // ignore messages that are not Warden records
     }
