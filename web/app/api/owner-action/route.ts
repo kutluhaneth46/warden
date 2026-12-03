@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isHex, type Hex } from "viem";
-import { relayOwnerAction } from "@/lib/server/owner";
+
+import { relayOwnerAction, writeOwnerAudit } from "@/lib/server/owner";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -33,7 +34,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "Malformed owner action." }, { status: 400 });
   try {
     const r = await relayOwnerAction({ action, params: params as Hex, nonce, deadline, signature: signature as Hex });
-    return NextResponse.json({ ok: r.status === "success", hash: r.hash });
+    let hcs: Awaited<ReturnType<typeof writeOwnerAudit>> = null;
+    if (r.status === "success") {
+      try {
+        hcs = await writeOwnerAudit({ action, params: params as Hex, nonce, hash: r.hash, logs: r.logs });
+      } catch (e) {
+        console.error("Owner HCS record failed", e instanceof Error ? e.message : e);
+      }
+    }
+    return NextResponse.json({ ok: r.status === "success", hash: r.hash, hcs });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Relay failed.";
     const short = msg.includes("BadSignature")
