@@ -12,7 +12,8 @@ interface Record_ {
   type: string;
   reasoning?: string;
   inputs?: { priceUsd?: number; referenceUsd?: number; deviationBps?: number; volatilityBps?: number; oracleUsd?: number | null };
-  decision?: { action?: string; amountIn?: string; side?: string };
+  decision?: { action?: string; amountIn?: string; side?: string; proposalId?: string; hbarValueTinybar?: string };
+  agent?: string;
   result?: { outcome?: string; reason?: string; proposalId?: string | null; txHash?: string | null };
   hcsTransactionId?: string | null;
 }
@@ -20,6 +21,39 @@ interface Record_ {
 function consensusToDate(ts: string) {
   const s = Number(ts.split(".")[0]);
   return new Date(s * 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC";
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  BUY: "Buy",
+  SELL: "Sell",
+  HOLD: "Hold",
+  APPROVE_PROPOSAL: "Approve proposal",
+  REJECT_PROPOSAL: "Reject proposal",
+  SET_POLICY: "Update mandate",
+  SET_PAUSED: "Pause or resume",
+};
+
+function actionLabel(a: string) {
+  return ACTION_LABELS[a] ?? a;
+}
+
+function accent(r: Record_) {
+  const o = r.result?.outcome ?? "";
+  if (o === "executed" || o === "agent_resumed") return "var(--mint)";
+  if (o === "rejected" || o === "rejected_by_owner" || o === "approved_but_not_executed" || o === "agent_paused") return "var(--red)";
+  if (o === "pending_owner_approval") return "var(--gold)";
+  return "var(--violet)";
+}
+
+function size(r: Record_) {
+  if (r.type === "owner_action") {
+    if (r.decision?.hbarValueTinybar) return `Worth ${(Number(r.decision.hbarValueTinybar) / 1e8).toFixed(2)} HBAR`;
+    return "";
+  }
+  const amt = r.decision?.amountIn;
+  if (!amt || amt === "0") return "";
+  if (r.decision?.side === "sell_wusd_for_hbar") return `Sold ${(Number(amt) / 1e6).toFixed(4)} WUSD`;
+  return `Bought with ${(Number(amt) / 1e8).toFixed(2)} HBAR`;
 }
 
 export function AuditTrail() {
@@ -87,26 +121,35 @@ export function AuditTrail() {
         )}
         <div className="grid" style={{ gap: 14 }}>
           {records.map((r) => (
-            <div key={r.sequence} className="card" style={{ padding: 18 }}>
+            <div
+              key={r.sequence}
+              className="card"
+              style={{ padding: 18, borderLeft: `4px solid ${accent(r)}` }}
+            >
               <div className="spread">
                 <div className="row">
                   <span className="badge info mono">#{r.sequence}</span>
+                  <span className={`badge ${r.type === "owner_action" ? "hold" : "info"}`}>
+                    {r.type === "owner_action" ? "Owner action" : "Agent decision"}
+                  </span>
                   <span className={`badge ${r.decision?.action === "BUY" ? "ok" : r.decision?.action === "SELL" ? "pending" : "hold"}`}>
-                    {r.decision?.action ?? r.type}
+                    {actionLabel(r.decision?.action ?? r.type)}
                   </span>
                   <OutcomeBadge outcome={r.result?.outcome} />
                   {r.result?.reason && r.result.reason !== "ok" && <span className="badge bad">{r.result.reason}</span>}
                 </div>
                 <span className="dim" style={{ fontSize: 13 }}>{consensusToDate(r.consensusTimestamp)}</span>
               </div>
-              {r.reasoning && <p style={{ margin: "10px 0 6px" }}>{r.reasoning}</p>}
-              <div className="row dim" style={{ fontSize: 13 }}>
+              {r.reasoning && <p style={{ margin: "12px 0 10px", lineHeight: 1.6, fontSize: 15.5 }}>{r.reasoning}</p>}
+              <div className="row dim" style={{ fontSize: 13, gap: 14 }}>
                 {r.inputs?.priceUsd != null && <span>Price ${r.inputs.priceUsd.toFixed(5)}</span>}
                 {r.inputs?.referenceUsd != null && <span>24h average ${r.inputs.referenceUsd.toFixed(5)}</span>}
-                <span className="mono">Decision {short(r.decisionId, 5)}</span>
+                {size(r) && <span>{size(r)}</span>}
+                {r.decision?.proposalId && <span>Proposal #{r.decision.proposalId}</span>}
+                {r.decisionId && <span className="mono">Decision {short(r.decisionId, 5)}</span>}
                 {r.result?.txHash && (
                   <a href={hashscan.tx(r.result.txHash)} target="_blank" rel="noreferrer">
-                    Vault transaction
+                    {r.type === "owner_action" ? "Owner transaction" : "Vault transaction"}
                   </a>
                 )}
                 {r.hcsTransactionId && (
