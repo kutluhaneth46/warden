@@ -95,6 +95,8 @@ async function cycle(args: string[]) {
     ? { side: 0 as const, amountIn: 2_500_000_000n, note: "I ask for 25 HBAR, above the 20 HBAR per trade cap, to show the vault blocking it." }
     : args.includes("--force-approval")
       ? { side: 0 as const, amountIn: 1_500_000_000n, note: "I ask for 15 HBAR, above the 10 HBAR approval threshold, so the owner must approve." }
+      : args.includes("--force-small-buy")
+        ? { side: 0 as const, amountIn: 300_000_000n, note: "I place a 3 HBAR buy, inside the per trade cap and below the approval threshold, to show a trade the vault executes." }
       : undefined;
   const r = await runCycle({ force, dryRun: args.includes("--dry-run") });
   const d = r.decision;
@@ -109,7 +111,7 @@ async function cycle(args: string[]) {
 const [cmd, ...rest] = process.argv.slice(2);
 const run = cmd === "status" ? status : cmd === "setup" ? setup : cmd === "cycle" ? () => cycle(rest) : null;
 if (!run) {
-  console.log("Usage: tsx src/cli.ts <status|setup|cycle> [--dry-run] [--force-over-cap] [--force-approval]");
+  console.log("Usage: tsx src/cli.ts <status|setup|cycle> [--dry-run] [--force-small-buy] [--force-over-cap] [--force-approval]");
   process.exit(1);
 }
 run().catch((e) => {
