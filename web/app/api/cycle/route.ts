@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   let mode: DemoMode = "normal";
   try {
     const b = (await req.json()) as { mode?: string };
-    if (b.mode === "over_cap" || b.mode === "needs_approval") mode = b.mode;
+    if (b.mode === "over_cap" || b.mode === "needs_approval" || b.mode === "small_buy") mode = b.mode;
   } catch {
     // default mode
   }

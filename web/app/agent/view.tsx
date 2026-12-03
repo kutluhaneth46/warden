@@ -48,7 +48,7 @@ export function AgentConsole() {
       .catch(() => null);
   }, []);
 
-  async function run(mode: "normal" | "over_cap" | "needs_approval") {
+  async function run(mode: "normal" | "small_buy" | "over_cap" | "needs_approval") {
     setBusy(mode);
     setResult(null);
     try {
@@ -116,6 +116,9 @@ export function AgentConsole() {
           <div className="row">
             <button className="btn primary" disabled={!!busy} onClick={() => run("normal")}>
               {busy === "normal" ? "Running" : "Run the agent"}
+            </button>
+            <button className="btn ghost" disabled={!!busy} onClick={() => run("small_buy")}>
+              {busy === "small_buy" ? "Running" : "Place a small buy"}
             </button>
             <button className="btn danger" disabled={!!busy} onClick={() => run("over_cap")}>
               {busy === "over_cap" ? "Running" : "Try to break the cap"}
