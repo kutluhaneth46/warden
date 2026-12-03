@@ -14,6 +14,7 @@ interface Record_ {
   inputs?: { priceUsd?: number; referenceUsd?: number; deviationBps?: number; volatilityBps?: number; oracleUsd?: number | null };
   decision?: { action?: string; amountIn?: string; side?: string };
   result?: { outcome?: string; reason?: string; proposalId?: string | null; txHash?: string | null };
+  hcsTransactionId?: string | null;
 }
 
 function consensusToDate(ts: string) {
@@ -76,7 +77,7 @@ export function AuditTrail() {
       <div className="wrap grid g4" style={{ marginTop: 16 }}>
         <div className="stat"><div className="label">Executed trades</div><div className="value" style={{ color: "var(--mint)" }}>{counts.executed}</div></div>
         <div className="stat"><div className="label">Blocked by vault</div><div className="value" style={{ color: "var(--red)" }}>{counts.rejected}</div></div>
-        <div className="stat"><div className="label">Waiting for owner</div><div className="value" style={{ color: "var(--gold)" }}>{counts.pending}</div></div>
+        <div className="stat"><div className="label">Sent for owner approval</div><div className="value" style={{ color: "var(--gold)" }}>{counts.pending}</div></div>
         <div className="stat"><div className="label">Hold decisions</div><div className="value" style={{ color: "#c9a8ff" }}>{counts.hold}</div></div>
       </div>
 
@@ -106,6 +107,11 @@ export function AuditTrail() {
                 {r.result?.txHash && (
                   <a href={hashscan.tx(r.result.txHash)} target="_blank" rel="noreferrer">
                     Vault transaction
+                  </a>
+                )}
+                {r.hcsTransactionId && (
+                  <a href={hashscan.tx(r.hcsTransactionId)} target="_blank" rel="noreferrer">
+                    HCS record
                   </a>
                 )}
               </div>
