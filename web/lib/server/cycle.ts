@@ -9,7 +9,7 @@ import { submitAudit, testnetClient, hashscanTx, type AuditRecord } from "../aud
 import { DEPLOYMENT, isDeployed } from "../config";
 import { hederaTestnet, publicClient, readVaultState } from "../state";
 
-export type DemoMode = "normal" | "over_cap" | "needs_approval";
+export type DemoMode = "normal" | "small_buy" | "over_cap" | "needs_approval";
 
 export interface CycleResponse {
   ok: boolean;
@@ -64,12 +64,18 @@ export async function runAgentCycle(mode: DemoMode = "normal"): Promise<CycleRes
     poolReserveWusdUnits: BigInt(state.poolReserveWusd),
   });
 
-  if (mode === "over_cap") {
+  const marketView = decision.reasoning.split(". The ")[0] + ".";
+  if (mode === "small_buy") {
+    decision.action = "BUY";
+    decision.side = 0;
+    decision.amountIn = 300_000_000n;
+    decision.reasoning = `${marketView} Demo: I place a 3 HBAR buy, inside the per trade cap and below the approval threshold, to show a trade the vault executes.`;
+  } else if (mode === "over_cap") {
     const cap = BigInt(state.perTradeCap);
     decision.action = "BUY";
     decision.side = 0;
     decision.amountIn = cap + cap / 4n;
-    decision.reasoning = `${decision.reasoning} Demo: I deliberately ask for more than the per trade cap to show the vault blocking it.`;
+    decision.reasoning = `${marketView} Demo: I deliberately ask for more than the per trade cap to show the vault blocking it.`;
   } else if (mode === "needs_approval") {
     const th = BigInt(state.approvalThreshold);
     const cap = BigInt(state.perTradeCap);
@@ -78,7 +84,7 @@ export async function runAgentCycle(mode: DemoMode = "normal"): Promise<CycleRes
     decision.action = "BUY";
     decision.side = 0;
     decision.amountIn = amt;
-    decision.reasoning = `${decision.reasoning} Demo: I ask for a trade above the owner approval threshold, so it waits for the owner.`;
+    decision.reasoning = `${marketView} Demo: I ask for a trade above the owner approval threshold, so it waits for the owner.`;
   }
 
   const decisionId = keccak256(toHex(`${market.fetchedAt}|${decision.action}|${decision.amountIn}|${crypto.randomUUID()}`));

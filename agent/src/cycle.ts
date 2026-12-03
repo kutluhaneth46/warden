@@ -89,7 +89,7 @@ export async function runCycle(opts: CycleOptions = {}): Promise<CycleResult> {
     decision.action = opts.force.side === 0 ? "BUY" : "SELL";
     decision.side = opts.force.side;
     decision.amountIn = opts.force.amountIn;
-    decision.reasoning = `${decision.reasoning} Demo override: ${opts.force.note}`;
+    decision.reasoning = `${decision.reasoning.split(". The ")[0]}. Demo override: ${opts.force.note}`;
   }
 
   const decisionId = keccak256(
