@@ -78,6 +78,28 @@ The decision is deterministic and explained in plain language, so every HCS reco
 - **Hedera Agent Kit**: writes the audit records with its consensus tool.
 - **Mirror node**: reads the network exchange rate and the topic messages.
 
+## Deployment on Hedera testnet
+
+| Contract | EVM address | Hedera id | Deploy transaction |
+|---|---|---|---|
+| WardenVault | `0x7C0a94595E07B129518DAc7De21b229a129CDEb4` | [0.0.11719255](https://hashscan.io/testnet/contract/0.0.11719255) | [deploy](https://hashscan.io/testnet/transaction/0x5b1da872b649a756511a5545fade8d36d14fc1aaf1925b6edefc538178256395) |
+| OwnerActions | `0x6f4A9fE8352640b2261c444a918b17Dca10BD023` | [0.0.11719256](https://hashscan.io/testnet/contract/0.0.11719256) | [deploy](https://hashscan.io/testnet/transaction/0x2eab8da8c809bd47f448091f13c9cff9f6c70445d5f9073f80ba52490b2c563a) |
+| WardenExchange | `0xC12e4BaF7D426a687171F04F06fF358E76e96CFE` | [0.0.11719252](https://hashscan.io/testnet/contract/0.0.11719252) | [deploy](https://hashscan.io/testnet/transaction/0x5b4cfb4fb550684bc2fcfe02f2faa7b834591e4b6853c8ae1d5fd641b4000cc8) |
+| WardenUSD (WUSD) | `0x1cb5e36Ff67a80FB86C2980164613bF2Ca01B984` | [0.0.11719250](https://hashscan.io/testnet/contract/0.0.11719250) | [deploy](https://hashscan.io/testnet/transaction/0xadd9e1969457b87ff2815018c4e6cf8e8ad2014773cdadf8a77d742a35f07336) |
+| HCS audit topic | | [0.0.11719272](https://hashscan.io/testnet/topic/0.0.11719272) | [create topic](https://hashscan.io/testnet/transaction/0.0.11719231-1796333124-606503872) |
+
+The addresses are also stored in `deployments/testnet.json`. The owner account is `0.0.11719231` and the agent account is `0.0.11719267`. The initial mandate is a 20 HBAR per trade cap, a 50 HBAR daily budget, a 10 HBAR approval threshold and 1% maximum slippage.
+
+## Live demo cases on HashScan
+
+| Case | What happened | Vault transaction | HCS audit record |
+|---|---|---|---|
+| Executed trade | The agent read a price 2.78% above its 24 hour average and sold WUSD worth 3 HBAR. The trade was inside the mandate, so the vault executed it. | [executed sell](https://hashscan.io/testnet/transaction/0x8eba801fb2ed13e9e9f34a8e9331e40252b0f94240897badebdcce7cafd2f3b2) | [sequence 3](https://hashscan.io/testnet/transaction/0.0.11719267-1796333231-935413929) |
+| Blocked trade | The agent asked for a 25 HBAR buy, above the 20 HBAR per trade cap. The vault rejected it and recorded the reason on chain. | [rejected buy](https://hashscan.io/testnet/transaction/0xcdcfc00cb8276ea9b72e2313595152cf48ad803779320169a7203ba57c4c682c) | [sequence 5](https://hashscan.io/testnet/transaction/0.0.11719267-1796333246-920076795) |
+| Owner approval | The agent asked for a 15 HBAR buy, above the 10 HBAR approval threshold, so the vault held it as proposal 1. I approved it with my EIP 712 owner signature through OwnerActions and the vault executed the swap. | [proposal created](https://hashscan.io/testnet/transaction/0x40624fc3831ec167e38364bb72f12882808126605dc2d355667b55121b62d1c0), [owner approved](https://hashscan.io/testnet/transaction/0x6df35718b026c1c35957ad021ce863af2ade65b3dfc56c609cf9fb2629f2e6e9) | [sequence 1, proposal](https://hashscan.io/testnet/transaction/0.0.11719267-1796333163-549111786), [sequence 7, approval](https://hashscan.io/testnet/transaction/0.0.11719231-1796333268-927265979) |
+
+Every record can be read on the [audit trail page](https://warden.kutluhaneth.com/audit). Records larger than 1024 bytes are split into chunks by HCS, and the dashboard reassembles them.
+
 ## Run it yourself
 
 ```bash
@@ -96,6 +118,7 @@ npm run setup      # creates the HCS audit topic and records it in the vault
 npm run cycle      # one decision cycle
 npm run cycle -- --force-over-cap   # demo of a blocked trade
 npm run cycle -- --force-approval   # demo of a trade waiting for the owner
+npm run cycle -- --force-small-buy  # demo of a small buy the vault executes
 
 # dashboard
 cd ../web
