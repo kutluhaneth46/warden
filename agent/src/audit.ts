@@ -71,25 +71,35 @@ export interface MirrorTopicMessage {
   consensus_timestamp: string;
   message: string; // base64
   payer_account_id: string;
-  chunk_info?: { initial_transaction_id: { account_id: string; transaction_valid_start: string } } | null;
+  chunk_info?: { initial_transaction_id: { account_id: string; transaction_valid_start: string }; number: number; total: number } | null;
 }
 
 export async function readAuditTopic(topicId: string, limit = 100): Promise<(AuditRecord & { sequence: number; consensusTimestamp: string })[]> {
-  const url = `https://testnet.mirrornode.hedera.com/api/v1/topics/${topicId}/messages?limit=${limit}&order=desc`;
+  const url = `https://testnet.mirrornode.hedera.com/api/v1/topics/${topicId}/messages?limit=${limit}&order=asc`;
   const res = await fetch(url);
   if (!res.ok) return [];
   const j = (await res.json()) as { messages: MirrorTopicMessage[] };
-  const out: (AuditRecord & { sequence: number; consensusTimestamp: string })[] = [];
+  // HCS splits messages over 1024 bytes into chunks. Reassemble chunks that share an initial transaction id.
+  const groups = new Map<string, { parts: { n: number; bytes: Buffer }[]; sequence: number; ts: string }>();
   for (const m of j.messages ?? []) {
+    const ci = m.chunk_info;
+    const key = ci ? `${ci.initial_transaction_id.account_id}@${ci.initial_transaction_id.transaction_valid_start}` : `seq-${m.sequence_number}`;
+    const g = groups.get(key) ?? { parts: [], sequence: m.sequence_number, ts: m.consensus_timestamp };
+    g.parts.push({ n: ci?.number ?? 1, bytes: Buffer.from(m.message, "base64") });
+    g.sequence = Math.min(g.sequence, m.sequence_number);
+    groups.set(key, g);
+  }
+  const out: (AuditRecord & { sequence: number; consensusTimestamp: string })[] = [];
+  for (const g of groups.values()) {
     try {
-      const text = Buffer.from(m.message, "base64").toString("utf8");
+      const text = Buffer.concat(g.parts.sort((a, b) => a.n - b.n).map((p) => p.bytes)).toString("utf8");
       const rec = JSON.parse(text) as AuditRecord;
-      out.push({ ...rec, sequence: m.sequence_number, consensusTimestamp: m.consensus_timestamp });
+      out.push({ ...rec, sequence: g.sequence, consensusTimestamp: g.ts });
     } catch {
       // ignore messages that are not Warden records
     }
   }
-  return out;
+  return out.sort((a, b) => b.sequence - a.sequence);
 }
 
 export function hashscanTopic(topicId: string) {
