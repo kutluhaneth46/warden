@@ -67,6 +67,8 @@ contract WardenVault {
 
     address public owner;
     address public agent;
+    /// @notice Optional contract allowed to act as the owner, used by OwnerActions for signed dashboard actions.
+    address public ownerDelegate;
     WardenUSD public immutable wusd;
     string public auditTopicId;
 
@@ -117,9 +119,17 @@ contract WardenVault {
     error BadProposal();
     error ProposalNotPending();
 
+    event OwnerDelegateSet(address indexed delegate);
+
     modifier onlyOwner() {
-        if (msg.sender != owner) revert NotOwner();
+        if (msg.sender != owner && (ownerDelegate == address(0) || msg.sender != ownerDelegate)) revert NotOwner();
         _;
+    }
+
+    function setOwnerDelegate(address delegate) external {
+        if (msg.sender != owner) revert NotOwner();
+        ownerDelegate = delegate;
+        emit OwnerDelegateSet(delegate);
     }
 
     modifier nonReentrant() {
