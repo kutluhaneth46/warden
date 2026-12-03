@@ -41,7 +41,7 @@ export function OwnerConsole() {
   const [pk, setPk] = useState<string>("");
   const [me, setMe] = useState<string | null>(null);
   const [form, setForm] = useState({ cap: "", daily: "", threshold: "", slippage: "100" });
-  const [msg, setMsg] = useState<{ kind: "ok" | "err" | "info"; text: string; hash?: string } | null>(null);
+  const [msg, setMsg] = useState<{ kind: "ok" | "err" | "info"; text: string; hash?: string; hcs?: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -89,7 +89,12 @@ export function OwnerConsole() {
         body: JSON.stringify(signed),
       }).then((x) => x.json());
       if (r.ok) {
-        setMsg({ kind: "ok", text: "Confirmed on Hedera testnet.", hash: r.hash });
+        setMsg({
+          kind: "ok",
+          text: r.hcs ? "Confirmed on Hedera testnet and recorded on the HCS audit topic." : "Confirmed on Hedera testnet.",
+          hash: r.hash,
+          hcs: r.hcs?.hashscan ?? null,
+        });
         await refresh();
       } else {
         setMsg({ kind: "err", text: r.error ?? "The action failed." });
@@ -245,8 +250,16 @@ export function OwnerConsole() {
             {msg.text}{" "}
             {msg.hash && (
               <a href={hashscan.tx(msg.hash)} target="_blank" rel="noreferrer">
-                View on HashScan
+                View transaction
               </a>
+            )}
+            {msg.hcs && (
+              <>
+                {" · "}
+                <a href={msg.hcs} target="_blank" rel="noreferrer">
+                  View HCS record
+                </a>
+              </>
             )}
           </div>
         </div>
