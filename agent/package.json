@@ -1,0 +1,27 @@
+{
+  "name": "warden-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Warden agent: reads live HBAR prices, decides smart DCA trades, asks the vault, writes every decision to HCS",
+  "scripts": {
+    "setup": "tsx src/cli.ts setup",
+    "cycle": "tsx src/cli.ts cycle",
+    "status": "tsx src/cli.ts status",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hashgraph/hedera-agent-kit": "^4.2.0",
+    "@hiero-ledger/sdk": "^2.91.0",
+    "dotenv": "^18.0.10",
+    "viem": "^2.58.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
