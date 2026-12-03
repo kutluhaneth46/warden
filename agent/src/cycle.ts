@@ -86,10 +86,11 @@ export async function runCycle(opts: CycleOptions = {}): Promise<CycleResult> {
   );
 
   if (opts.force) {
+    const ownSignal = decision.action;
     decision.action = opts.force.side === 0 ? "BUY" : "SELL";
     decision.side = opts.force.side;
     decision.amountIn = opts.force.amountIn;
-    decision.reasoning = `${decision.reasoning.split(". The ")[0]}. Demo override: ${opts.force.note}`;
+    decision.reasoning = `${decision.reasoning.split(". The ")[0]}. On its own my strategy decided ${ownSignal}. For this demo ${opts.force.note}`;
   }
 
   const decisionId = keccak256(

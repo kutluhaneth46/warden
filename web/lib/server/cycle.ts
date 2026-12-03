@@ -9,6 +9,8 @@ import { submitAudit, testnetClient, hashscanTx, type AuditRecord } from "../aud
 import { DEPLOYMENT, isDeployed } from "../config";
 import { hederaTestnet, publicClient, readVaultState } from "../state";
 
+const hbarText = (t: bigint) => (Number(t) / 1e8).toFixed(2);
+
 export type DemoMode = "normal" | "small_buy" | "over_cap" | "needs_approval";
 
 export interface CycleResponse {
@@ -64,27 +66,32 @@ export async function runAgentCycle(mode: DemoMode = "normal"): Promise<CycleRes
     poolReserveWusdUnits: BigInt(state.poolReserveWusd),
   });
 
+  // Keep the market view and say what my own strategy decided, then explain the demo request.
   const marketView = decision.reasoning.split(". The ")[0] + ".";
+  const ownSignal = decision.action;
   if (mode === "small_buy") {
     decision.action = "BUY";
     decision.side = 0;
     decision.amountIn = 300_000_000n;
-    decision.reasoning = `${marketView} Demo: I place a 3 HBAR buy, inside the per trade cap and below the approval threshold, to show a trade the vault executes.`;
+    decision.reasoning = `${marketView} On its own my strategy decided ${ownSignal}. For this demo I ask for a 3 HBAR buy, inside the per trade cap and below the approval threshold, to show a trade the vault executes.`;
   } else if (mode === "over_cap") {
     const cap = BigInt(state.perTradeCap);
     decision.action = "BUY";
     decision.side = 0;
     decision.amountIn = cap + cap / 4n;
-    decision.reasoning = `${marketView} Demo: I deliberately ask for more than the per trade cap to show the vault blocking it.`;
+    decision.reasoning = `${marketView} On its own my strategy decided ${ownSignal}. For this demo I deliberately ask for ${(Number(decision.amountIn) / 1e8).toFixed(0)} HBAR, above the per trade cap of ${hbarText(cap)} HBAR, to show the vault blocking it.`;
   } else if (mode === "needs_approval") {
     const th = BigInt(state.approvalThreshold);
     const cap = BigInt(state.perTradeCap);
-    let amt = th + th / 2n;
-    if (th === 0n || amt > cap) amt = cap;
+    // Stay above the approval threshold, but inside the cap, the remaining daily budget and the vault balance,
+    // so the owner can actually approve the proposal later.
+    const room = [cap, BigInt(state.dailyRemaining), BigInt(state.vaultHbar)].reduce((a, b) => (b < a ? b : a));
+    let amt = th + (room > th ? (room - th) / 2n : 0n);
+    if (amt > cap) amt = cap;
     decision.action = "BUY";
     decision.side = 0;
     decision.amountIn = amt;
-    decision.reasoning = `${marketView} Demo: I ask for a trade above the owner approval threshold, so it waits for the owner.`;
+    decision.reasoning = `${marketView} On its own my strategy decided ${ownSignal}. For this demo I ask for a ${hbarText(decision.amountIn)} HBAR buy, above the owner approval threshold of ${hbarText(th)} HBAR, so it waits for the owner.`;
   }
 
   const decisionId = keccak256(toHex(`${market.fetchedAt}|${decision.action}|${decision.amountIn}|${crypto.randomUUID()}`));
